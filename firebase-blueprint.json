@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "Story": {
+      "title": "Story",
+      "description": "A personal KakaoStory diary entry with date, prose, optional location, and up to 5 photo entries.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique story document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the album owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Story date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "content": {
+          "type": "string",
+          "description": "Diary story text content.",
+          "minLength": 0,
+          "maxLength": 5000
+        },
+        "location": {
+          "type": "string",
+          "description": "Optional place name (empty string when omitted).",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "photos": {
+          "type": "array",
+          "description": "Bounded array of up to 5 photo URLs or compressed JPEG data URLs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the story was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the story was last updated."
+        }
+      },
+      "required": ["id", "ownerId", "date", "content", "location", "photos", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/stories/{storyId}": {
+      "schema": {
+        "$ref": "#/entities/Story"
+      },
+      "description": "Personal diary stories owned by the authenticated user for cross-device real-time sync."
+    }
+  }
+}

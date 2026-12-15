@@ -1,0 +1,6 @@
+{
+  "name": "나의 카카오스토리 웹앨범",
+  "description": "따뜻한 종이 질감과 링바인더 달력으로 추억을 간직하는 나만의 카카오스토리 웹앨범",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
