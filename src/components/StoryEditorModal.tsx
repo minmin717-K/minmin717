@@ -12,7 +12,8 @@ interface StoryEditorModalProps {
   onSave: (story: StoryItem) => Promise<void> | void;
 }
 
-const MAX_PHOTOS = 5;
+const MAX_PHOTOS = 10;
+const MAX_TOTAL_PHOTOS_CHARS = 900000;
 
 export function StoryEditorModal({
   isOpen,
@@ -120,6 +121,12 @@ export function StoryEditorModal({
     }
     if (!content.trim() && photos.length === 0) {
       setErrorMsg('이야기 글이나 사진 중 최소 하나는 넣어 주세요.');
+      return;
+    }
+
+    const totalPhotoChars = photos.reduce((sum, p) => sum + p.length, 0);
+    if (totalPhotoChars > MAX_TOTAL_PHOTOS_CHARS) {
+      setErrorMsg('한 글에 담긴 사진 전체 용량이 너무 커서 저장할 수 없어요. 사진 수를 조금 줄여주세요.');
       return;
     }
 
