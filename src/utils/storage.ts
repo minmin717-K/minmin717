@@ -160,7 +160,7 @@ function normalizeStories(rawList: unknown[]): StoryItem[] {
  * Compresses an uploaded image file cleanly using Canvas so beginners can store
  * dozens of phone photos safely inside browser localStorage.
  */
-export function compressImageFileToDataUrl(file: File, maxDimension = 840): Promise<string> {
+export function compressImageFileToDataUrl(file: File, maxDimension = 760): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('이미지 파일을 읽을 수 없습니다.'));
@@ -194,12 +194,12 @@ export function compressImageFileToDataUrl(file: File, maxDimension = 840): Prom
           return canvas.toDataURL('image/jpeg', quality);
         };
 
-        let result = renderAt(maxDimension, 0.74);
-        if (result.length > 300000) {
-          result = renderAt(640, 0.62);
+        let result = renderAt(maxDimension, 0.68);
+        if (result.length > 85000) {
+          result = renderAt(600, 0.58);
         }
-        if (result.length > 300000) {
-          result = renderAt(480, 0.55);
+        if (result.length > 85000) {
+          result = renderAt(460, 0.50);
         }
         resolve(result);
       };

@@ -19,7 +19,7 @@ import { StoryItem } from '../types/story';
 
 const MAX_CONTENT_LENGTH = 5000;
 const MAX_LOCATION_LENGTH = 120;
-const MAX_PHOTOS_COUNT = 5;
+const MAX_PHOTOS_COUNT = 10;
 const MAX_PHOTO_ENTRY_LENGTH = 340000;
 
 export function sanitizeStoryId(rawId: string): string {
