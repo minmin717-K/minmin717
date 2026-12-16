@@ -35,12 +35,17 @@ service cloud.firestore {
 
     function isValidPhotosList(photos) {
       return photos is list
-        && photos.size() <= 5
+        && photos.size() <= 10
         && (photos.size() == 0 || isValidPhotoEntry(photos[0]))
         && (photos.size() <= 1 || isValidPhotoEntry(photos[1]))
         && (photos.size() <= 2 || isValidPhotoEntry(photos[2]))
         && (photos.size() <= 3 || isValidPhotoEntry(photos[3]))
-        && (photos.size() <= 4 || isValidPhotoEntry(photos[4]));
+        && (photos.size() <= 4 || isValidPhotoEntry(photos[4]))
+        && (photos.size() <= 5 || isValidPhotoEntry(photos[5]))
+        && (photos.size() <= 6 || isValidPhotoEntry(photos[6]))
+        && (photos.size() <= 7 || isValidPhotoEntry(photos[7]))
+        && (photos.size() <= 8 || isValidPhotoEntry(photos[8]))
+        && (photos.size() <= 9 || isValidPhotoEntry(photos[9]));
     }
 
     function isValidStory(data, userId, storyId) {

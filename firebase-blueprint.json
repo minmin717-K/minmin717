@@ -2,7 +2,7 @@
   "entities": {
     "Story": {
       "title": "Story",
-      "description": "A personal KakaoStory diary entry with date, prose, optional location, and up to 5 photo entries.",
+      "description": "A personal KakaoStory diary entry with date, prose, optional location, and up to 10 photo entries.",
       "type": "object",
       "properties": {
         "id": {
@@ -40,7 +40,7 @@
         },
         "photos": {
           "type": "array",
-          "description": "Bounded array of up to 5 photo URLs or compressed JPEG data URLs."
+          "description": "Bounded array of up to 10 photo URLs or compressed JPEG data URLs."
         },
         "createdAt": {
           "type": "string",
