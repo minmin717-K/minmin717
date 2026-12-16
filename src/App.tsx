@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { Cloud, CloudOff, LogIn, LogOut, Sparkles } from 'lucide-react';
 import { CalendarBoard } from './components/CalendarBoard';
 import { JsonImportModal } from './components/JsonImportModal';
+import { PhotoLightboxModal } from './components/PhotoLightboxModal';
 import { RandomPhotoStrip } from './components/RandomPhotoStrip';
-import { ResetConfirmModal } from './components/ResetConfirmModal';
 import { RingBinderTop } from './components/RingBinderTop';
 import { StoryDetailModal } from './components/StoryDetailModal';
 import { StoryEditorModal } from './components/StoryEditorModal';
 import { YearPastelCircles } from './components/YearPastelCircles';
-import { SAMPLE_STORIES } from './data/sampleStories';
+import { LEGACY_SAMPLE_IDS } from './data/sampleStories';
 import { auth, googleProvider } from './firebase';
 import { RandomPhotoTile, StoryItem } from './types/story';
 import {
   createCloudStory,
   deleteCloudStory,
+  deleteStoriesBatchFromCloud,
   subscribeUserStories,
   syncStoriesBatchToCloud,
   updateCloudStory,
@@ -27,7 +28,6 @@ import {
 import {
   downloadStoriesAsJson,
   loadStoriesFromStorage,
-  resetToSampleStories,
   saveStoriesToStorage,
 } from './utils/storage';
 
@@ -55,22 +55,21 @@ function pickRandomPhotoTiles(stories: StoryItem[], count = 5): RandomPhotoTile[
 }
 
 export default function App() {
-  // Auth state
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Stories state (switches seamlessly between localStorage preview and Firestore live sync)
   const [stories, setStories] = useState<StoryItem[]>(() => loadStoriesFromStorage());
+  const cleanedLegacyUidRef = useRef<string | null>(null);
 
-  // Subscribe to Firebase Auth
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       setAuthError(null);
       if (!nextUser) {
+        cleanedLegacyUidRef.current = null;
         setStories(loadStoriesFromStorage());
         setCloudLoading(false);
       }
@@ -78,14 +77,14 @@ export default function App() {
     return unsubscribe;
   }, []);
 
-  // Subscribe to Firestore stories when signed in
   useEffect(() => {
     if (!authReady || !user) return;
     setCloudLoading(true);
     const unsubscribe = subscribeUserStories(
       user.uid,
       (cloudItems) => {
-        setStories(cloudItems);
+        const cleanItems = cloudItems.filter((item) => !LEGACY_SAMPLE_IDS.has(item.id));
+        setStories(cleanItems);
         setCloudLoading(false);
       },
       (err) => {
@@ -99,6 +98,19 @@ export default function App() {
     );
     return unsubscribe;
   }, [authReady, user]);
+
+  // One-time cleanup of any legacy sample stories still stored in the user's cloud collection
+  useEffect(() => {
+    if (!authReady || !user || cloudLoading) return;
+    if (cleanedLegacyUidRef.current === user.uid) return;
+    cleanedLegacyUidRef.current = user.uid;
+
+    // Also remove legacy samples from cloud if any exist
+    const legacyIds = Array.from(LEGACY_SAMPLE_IDS);
+    deleteStoriesBatchFromCloud(user.uid, legacyIds).catch(() => {
+      // Silently ignore if none existed or permission transient
+    });
+  }, [authReady, user, cloudLoading]);
 
   const yearsWithStories = useMemo(() => extractYearsWithStories(stories), [stories]);
 
@@ -121,12 +133,10 @@ export default function App() {
   const [calendarMonth, setCalendarMonth] = useState<number>(initialMonth);
   const [selectedDate, setSelectedDate] = useState<string | null>(initialDate);
 
-  // Top strip random photos
   const [randomTiles, setRandomTiles] = useState<RandomPhotoTile[]>(() =>
     pickRandomPhotoTiles(stories, 5)
   );
 
-  // Refresh random tiles when story collection changes (e.g. cloud sync completes or edits occur)
   const storiesFingerprint = useMemo(
     () => stories.map((s) => `${s.id}:${s.photos.length}:${s.date}`).join('|'),
     [stories]
@@ -136,7 +146,6 @@ export default function App() {
     setRandomTiles(pickRandomPhotoTiles(stories, 5));
   }, [storiesFingerprint]);
 
-  // Keep calendar pointing to a valid year with stories when cloud stories arrive
   useEffect(() => {
     if (yearsWithStories.length > 0 && !yearsWithStories.includes(calendarYear)) {
       const firstYear = yearsWithStories[0];
@@ -152,6 +161,19 @@ export default function App() {
     story: StoryItem;
     photoIndex: number;
   } | null>(null);
+
+  const [lightboxState, setLightboxState] = useState<{
+    isOpen: boolean;
+    photos: string[];
+    initialIndex: number;
+    dateLabel?: string;
+    caption?: string;
+  }>({
+    isOpen: false,
+    photos: [],
+    initialIndex: 0,
+  });
+
   const [editorState, setEditorState] = useState<{
     isOpen: boolean;
     editingStory: StoryItem | null;
@@ -162,7 +184,6 @@ export default function App() {
     defaultDate: new Date().toISOString().slice(0, 10),
   });
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const [isResetOpen, setIsResetOpen] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -181,8 +202,24 @@ export default function App() {
     [stories]
   );
 
+  const localUserStories = useMemo(() => {
+    if (user) return loadStoriesFromStorage();
+    return [];
+  }, [user]);
+
   const handleShufflePhotos = () => {
     setRandomTiles(pickRandomPhotoTiles(stories, 5));
+  };
+
+  const handleOpenLightbox = (story: StoryItem, photoIndex = 0) => {
+    if (story.photos.length === 0) return;
+    setLightboxState({
+      isOpen: true,
+      photos: story.photos,
+      initialIndex: photoIndex,
+      dateLabel: story.date,
+      caption: story.content || story.location,
+    });
   };
 
   const handleGoogleSignIn = async () => {
@@ -291,7 +328,6 @@ export default function App() {
       return;
     }
 
-    // Local fallback when not signed in
     const nextStories = exists
       ? stories.map((s) => (s.id === saved.id ? saved : s))
       : [...stories, saved];
@@ -324,22 +360,23 @@ export default function App() {
   };
 
   const handleImportJson = async (imported: StoryItem[], mode: 'merge' | 'replace') => {
+    const cleanImported = imported.filter((item) => !LEGACY_SAMPLE_IDS.has(item.id));
     if (user) {
-      await syncStoriesBatchToCloud(user.uid, imported, mode);
-      const targetYear = extractYearsWithStories(imported)[0];
+      await syncStoriesBatchToCloud(user.uid, cleanImported, mode);
+      const targetYear = extractYearsWithStories(cleanImported)[0];
       if (targetYear) {
-        handleJumpToMonth(targetYear, getFirstMonthWithStory(imported, targetYear));
+        handleJumpToMonth(targetYear, getFirstMonthWithStory(cleanImported, targetYear));
       }
-      showToast(`${imported.length}개의 이야기를 클라우드 앨범에 저장했어요.`);
+      showToast(`${cleanImported.length}개의 이야기를 클라우드 앨범에 저장했어요.`);
       return;
     }
 
     const nextStories =
       mode === 'replace'
-        ? imported
+        ? cleanImported
         : [
             ...stories,
-            ...imported.filter((item) => !stories.some((existing) => existing.id === item.id)),
+            ...cleanImported.filter((item) => !stories.some((existing) => existing.id === item.id)),
           ];
 
     if (persistLocalStories(nextStories)) {
@@ -351,7 +388,7 @@ export default function App() {
         setCalendarMonth(targetMonth);
         setSelectedDate(getFirstStoryDateInMonth(nextStories, targetYear, targetMonth));
       }
-      showToast(`${imported.length}개의 이야기를 불러왔어요.`);
+      showToast(`${cleanImported.length}개의 이야기를 불러왔어요.`);
     }
   };
 
@@ -360,33 +397,10 @@ export default function App() {
     showToast('앨범 백업(JSON) 파일을 저장했어요.');
   };
 
-  const handleResetSamples = async () => {
-    if (user) {
-      await syncStoriesBatchToCloud(user.uid, SAMPLE_STORIES, 'replace');
-      const firstYear = extractYearsWithStories(SAMPLE_STORIES)[0] ?? new Date().getFullYear();
-      const firstMonth = getFirstMonthWithStory(SAMPLE_STORIES, firstYear);
-      setCalendarYear(firstYear);
-      setCalendarMonth(firstMonth);
-      setSelectedDate(getFirstStoryDateInMonth(SAMPLE_STORIES, firstYear, firstMonth));
-      showToast('클라우드 앨범을 기본 샘플로 초기화했어요.');
-      return;
-    }
-
-    const restored = resetToSampleStories();
-    setStories(restored);
-    const firstYear = extractYearsWithStories(restored)[0] ?? new Date().getFullYear();
-    const firstMonth = getFirstMonthWithStory(restored, firstYear);
-    setCalendarYear(firstYear);
-    setCalendarMonth(firstMonth);
-    setSelectedDate(getFirstStoryDateInMonth(restored, firstYear, firstMonth));
-    showToast('기본 샘플 데이터로 초기화했어요.');
-  };
-
   const handleUploadLocalToCloud = async () => {
-    if (!user) return;
-    const localItems = loadStoriesFromStorage();
-    await syncStoriesBatchToCloud(user.uid, localItems, 'merge');
-    showToast(`이 기기의 이야기 ${localItems.length}편을 클라우드로 옮겼어요.`);
+    if (!user || localUserStories.length === 0) return;
+    await syncStoriesBatchToCloud(user.uid, localUserStories, 'merge');
+    showToast(`이 기기의 이야기 ${localUserStories.length}편을 클라우드로 옮겼어요.`);
   };
 
   return (
@@ -394,7 +408,6 @@ export default function App() {
       {/* 3-Zone Top Bar */}
       <header className="w-full border-b border-[#E5DAC5] bg-[#FAF4E8]/90 backdrop-blur-sm">
         <div className="max-w-[1180px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Zone 1: Single-line Brand Title */}
           <a
             href="#top"
             onClick={(e) => {
@@ -406,7 +419,6 @@ export default function App() {
             나의 카카오스토리 앨범
           </a>
 
-          {/* Zone 2: Clean single-line utility text links */}
           <nav
             aria-label="앨범 관리 메뉴"
             className="hidden md:flex items-center gap-6 text-[13px] font-medium text-[#6B5B4D]"
@@ -438,16 +450,8 @@ export default function App() {
             >
               내보내기(백업)
             </button>
-            <button
-              type="button"
-              onClick={() => setIsResetOpen(true)}
-              className="hover:text-[#A3483F] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              샘플 데이터 초기화
-            </button>
           </nav>
 
-          {/* Zone 3: Primary Action */}
           <div className="flex items-center shrink-0">
             <button
               type="button"
@@ -466,7 +470,7 @@ export default function App() {
         </div>
 
         {/* Mobile Secondary Toolbar */}
-        <div className="md:hidden border-t border-[#EAE0CE] px-4 py-2 flex items-center justify-between gap-3 overflow-x-auto text-xs font-medium text-[#6B5B4D]">
+        <div className="md:hidden border-t border-[#EAE0CE] px-4 py-2 flex items-center justify-center gap-5 overflow-x-auto text-xs font-medium text-[#6B5B4D]">
           <button
             type="button"
             onClick={() => setIsImportOpen(true)}
@@ -482,21 +486,12 @@ export default function App() {
           >
             내보내기(백업)
           </button>
-          <span aria-hidden="true" className="text-[#D4C6B0]">·</span>
-          <button
-            type="button"
-            onClick={() => setIsResetOpen(true)}
-            className="hover:text-[#A3483F] whitespace-nowrap shrink-0 py-1 cursor-pointer"
-          >
-            샘플 초기화
-          </button>
         </div>
       </header>
 
       {/* Main Ring-Binder Calendar Album Sheet */}
       <main id="top" className="flex-1 w-full max-w-[1160px] mx-auto px-3.5 sm:px-6 pt-10 pb-14">
         <div className="relative rounded-[28px] paper-sheet-texture border border-[#E5DAC5] shadow-[0_16px_44px_rgba(88,70,50,0.09)]">
-          {/* Top Ring Binder Decoration */}
           <RingBinderTop />
 
           {/* Cross-device Cloud Sync Bar */}
@@ -550,26 +545,30 @@ export default function App() {
             </div>
           )}
 
-          {/* First-time empty cloud album prompt */}
+          {/* Empty cloud album helper (no sample seeding) */}
           {user && !cloudLoading && stories.length === 0 && (
             <div className="mx-5 sm:mx-9 mb-4 p-5 rounded-2xl bg-[#FAF4E8] border border-[#E2D4BC] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <p className="font-serif-diary text-base font-bold text-[#3A2F26]">
-                  클라우드 앨범이 아직 비어 있어요
+                  아직 클라우드 앨범에 올라온 이야기가 없어요
                 </p>
                 <p className="text-xs sm:text-[13px] text-[#756556] mt-1">
-                  샘플 이야기나 이 기기에 임시 저장해 둔 기록을 클라우드로 바로 옮길 수 있어요.
+                  {localUserStories.length > 0
+                    ? `이 기기에 작성한 ${localUserStories.length}편의 이야기를 클라우드로 바로 옮기거나 새 이야기를 작성해 보세요.`
+                    : '새 이야기 쓰기를 눌러 나만의 소중한 글과 사진을 채워보세요.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleUploadLocalToCloud}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-[#4A3B30] bg-[#EFE5D2] hover:bg-[#E5D7BF] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>이 기기 기록 / 샘플 채우기</span>
-                </button>
+                {localUserStories.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleUploadLocalToCloud}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-[#4A3B30] bg-[#EFE5D2] hover:bg-[#E5D7BF] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>이 기기 기록 올리기 ({localUserStories.length}편)</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -581,7 +580,7 @@ export default function App() {
                   }
                   className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-[#B56547] hover:bg-[#9E5438] transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  첫 이야기 직접 쓰기
+                  새 이야기 쓰기
                 </button>
               </div>
             </div>
@@ -597,7 +596,7 @@ export default function App() {
             }
           />
 
-          {/* Bottom 2-Column Section: Left (Pastel Year Circles) & Right (Calendar) */}
+          {/* Bottom 2-Column Section */}
           <section
             aria-label="연도별 달력 앨범"
             className="px-5 sm:px-9 py-7 grid grid-cols-1 lg:grid-cols-[205px_1fr] gap-8 lg:gap-10 items-start"
@@ -620,6 +619,7 @@ export default function App() {
               onOpenStoryModal={(story, photoIndex = 0) =>
                 setActiveStoryModal({ story, photoIndex })
               }
+              onZoomPhoto={handleOpenLightbox}
               onAddStoryOnDate={(dateStr) =>
                 setEditorState({
                   isOpen: true,
@@ -633,7 +633,6 @@ export default function App() {
         </div>
       </main>
 
-      {/* Quiet Footer */}
       <footer className="w-full max-w-[1160px] mx-auto px-6 pb-8 text-center text-xs text-[#8C7B6B]">
         <p>
           {user
@@ -643,7 +642,7 @@ export default function App() {
         </p>
       </footer>
 
-      {/* Modals */}
+      {/* Story Detail Modal */}
       <StoryDetailModal
         story={activeStoryModal?.story ?? null}
         initialPhotoIndex={activeStoryModal?.photoIndex ?? 0}
@@ -658,8 +657,20 @@ export default function App() {
         }}
         onDelete={handleDeleteStory}
         onJumpToDateInCalendar={handleJumpToDateInCalendar}
+        onZoomPhoto={(story, photoIndex) => handleOpenLightbox(story, photoIndex)}
       />
 
+      {/* Fullscreen Photo Lightbox */}
+      <PhotoLightboxModal
+        isOpen={lightboxState.isOpen}
+        photos={lightboxState.photos}
+        initialIndex={lightboxState.initialIndex}
+        dateLabel={lightboxState.dateLabel}
+        caption={lightboxState.caption}
+        onClose={() => setLightboxState((prev) => ({ ...prev, isOpen: false }))}
+      />
+
+      {/* Story Editor Modal */}
       <StoryEditorModal
         isOpen={editorState.isOpen}
         editingStory={editorState.editingStory}
@@ -670,16 +681,11 @@ export default function App() {
         onSave={handleSaveStory}
       />
 
+      {/* JSON Import Modal */}
       <JsonImportModal
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         onImport={handleImportJson}
-      />
-
-      <ResetConfirmModal
-        isOpen={isResetOpen}
-        onClose={() => setIsResetOpen(false)}
-        onConfirm={handleResetSamples}
       />
 
       {/* Toast Notification */}

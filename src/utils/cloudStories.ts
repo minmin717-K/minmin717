@@ -140,6 +140,27 @@ export async function deleteCloudStory(uid: string, storyId: string): Promise<vo
   }
 }
 
+export async function deleteStoriesBatchFromCloud(
+  uid: string,
+  storyIds: string[]
+): Promise<void> {
+  if (storyIds.length === 0) return;
+  const path = `users/${uid}/stories`;
+  try {
+    for (let i = 0; i < storyIds.length; i += 40) {
+      const chunk = storyIds.slice(i, i + 40);
+      const batch = writeBatch(db);
+      for (const id of chunk) {
+        const safeId = sanitizeStoryId(id);
+        batch.delete(doc(db, 'users', uid, 'stories', safeId));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function syncStoriesBatchToCloud(
   uid: string,
   storiesToWrite: StoryItem[],

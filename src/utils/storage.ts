@@ -1,4 +1,4 @@
-import { SAMPLE_STORIES } from '../data/sampleStories';
+import { LEGACY_SAMPLE_IDS } from '../data/sampleStories';
 import { StoryItem } from '../types/story';
 
 const STORAGE_KEY = 'kakaostory_web_album_v1';
@@ -7,19 +7,22 @@ export function loadStoriesFromStorage(): StoryItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_STORIES));
-      return SAMPLE_STORIES;
+      return [];
     }
     const parsed = JSON.parse(raw);
+    let items: StoryItem[] = [];
     if (Array.isArray(parsed)) {
-      return normalizeStories(parsed);
+      items = normalizeStories(parsed);
+    } else if (parsed && Array.isArray(parsed.stories)) {
+      items = normalizeStories(parsed.stories);
     }
-    if (parsed && Array.isArray(parsed.stories)) {
-      return normalizeStories(parsed.stories);
+    const userOnly = items.filter((item) => !LEGACY_SAMPLE_IDS.has(item.id));
+    if (userOnly.length !== items.length) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(userOnly));
     }
-    return SAMPLE_STORIES;
+    return userOnly;
   } catch {
-    return SAMPLE_STORIES;
+    return [];
   }
 }
 
@@ -37,8 +40,8 @@ export function saveStoriesToStorage(stories: StoryItem[]): { ok: boolean; error
 }
 
 export function resetToSampleStories(): StoryItem[] {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_STORIES));
-  return SAMPLE_STORIES;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
+  return [];
 }
 
 function normalizeDateString(input: unknown): string {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, MapPin, Pencil, Trash2, X } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Expand, MapPin, Pencil, Trash2, X } from 'lucide-react';
 import { StoryItem } from '../types/story';
 import { formatKoreanDate } from '../utils/dateHelpers';
 import { ResilientPhoto } from './ResilientPhoto';
@@ -11,6 +11,7 @@ interface StoryDetailModalProps {
   onEdit: (story: StoryItem) => void;
   onDelete: (storyId: string) => void;
   onJumpToDateInCalendar: (dateStr: string) => void;
+  onZoomPhoto?: (story: StoryItem, photoIndex: number) => void;
 }
 
 export function StoryDetailModal({
@@ -20,6 +21,7 @@ export function StoryDetailModal({
   onEdit,
   onDelete,
   onJumpToDateInCalendar,
+  onZoomPhoto,
 }: StoryDetailModalProps) {
   const [photoIdx, setPhotoIdx] = useState(initialPhotoIndex);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -85,13 +87,29 @@ export function StoryDetailModal({
         {/* Photo viewer */}
         {photos.length > 0 && activePhoto && (
           <div className="relative bg-[#F3EBD9] border-b border-[#EAE0CE]">
-            <div className="aspect-[4/3] w-full max-h-[420px] overflow-hidden flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => onZoomPhoto?.(story, photoIdx)}
+              aria-label="사진 전체 화면으로 확대 보기"
+              className="aspect-[4/3] w-full max-h-[420px] overflow-hidden flex items-center justify-center cursor-zoom-in block"
+            >
               <ResilientPhoto
                 src={activePhoto}
                 alt={`${formatKoreanDate(story.date)} 사진`}
                 className="w-full h-full object-contain bg-[#F1E8D7]"
               />
-            </div>
+            </button>
+
+            {onZoomPhoto && (
+              <button
+                type="button"
+                onClick={() => onZoomPhoto(story, photoIdx)}
+                className="absolute bottom-3 left-3 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2A2018]/75 hover:bg-[#2A2018] text-[#FCF8EF] text-xs font-medium cursor-pointer"
+              >
+                <Expand className="w-3.5 h-3.5" />
+                <span>크게 보기</span>
+              </button>
+            )}
 
             {photos.length > 1 && (
               <>

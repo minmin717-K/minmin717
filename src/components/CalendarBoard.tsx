@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, MapPin, PenLine, BookOpen } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Expand, MapPin, PenLine, BookOpen } from 'lucide-react';
 import { StoryItem } from '../types/story';
 import {
   formatKoreanDate,
@@ -16,6 +16,7 @@ interface CalendarBoardProps {
   onNextMonth: () => void;
   onSelectDate: (dateStr: string) => void;
   onOpenStoryModal: (story: StoryItem, photoIndex?: number) => void;
+  onZoomPhoto: (story: StoryItem, photoIndex: number) => void;
   onAddStoryOnDate: (dateStr: string) => void;
   onJumpToMonth: (year: number, month: number) => void;
 }
@@ -31,6 +32,7 @@ export function CalendarBoard({
   onNextMonth,
   onSelectDate,
   onOpenStoryModal,
+  onZoomPhoto,
   onAddStoryOnDate,
   onJumpToMonth,
 }: CalendarBoardProps) {
@@ -234,52 +236,83 @@ export function CalendarBoard({
                 {selectedDayStories.map((story) => (
                   <article
                     key={story.id}
-                    className="rounded-2xl bg-[#FFFDF8] border border-[#E6DBC7] p-4 sm:p-5 shadow-[0_2px_10px_rgba(74,59,48,0.04)]"
+                    className="rounded-2xl bg-[#FFFDF8] border border-[#E6DBC7] p-4 sm:p-5 shadow-[0_2px_10px_rgba(74,59,48,0.04)] space-y-4"
                   >
-                    <div className="flex flex-col sm:flex-row gap-4 sm:gap-5">
-                      {story.photos.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenStoryModal(story, 0)}
-                          className="sm:w-48 shrink-0 aspect-[4/3] rounded-xl overflow-hidden bg-[#EFE6D6] border border-[#E5D9C3] cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#B56547]"
-                        >
-                          <ResilientPhoto
-                            src={story.photos[0]}
-                            alt={`${formatKoreanDate(story.date)} 사진`}
-                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
-                          />
-                        </button>
-                      )}
-
-                      <div className="flex-1 min-w-0 flex flex-col justify-between">
-                        <div>
-                          {story.location && (
-                            <div className="flex items-center gap-1 text-xs text-[#756556] mb-1.5">
-                              <MapPin className="w-3.5 h-3.5 text-[#B56547] shrink-0" />
-                              <span>{story.location}</span>
-                              {story.photos.length > 1 && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span>사진 {story.photos.length}장</span>
-                                </>
-                              )}
-                            </div>
+                    {/* Story Header / Location + Prose */}
+                    <div>
+                      {story.location && (
+                        <div className="flex items-center gap-1.5 text-xs text-[#756556] mb-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-[#B56547] shrink-0" />
+                          <span>{story.location}</span>
+                          {story.photos.length > 0 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">사진 {story.photos.length}장</span>
+                            </>
                           )}
-                          <p className="font-serif-diary text-[15px] leading-[1.8] text-[#3A2F26] whitespace-pre-wrap">
-                            {story.content || '사진으로 남긴 소중한 기억'}
-                          </p>
                         </div>
+                      )}
+                      <p className="font-serif-diary text-[15px] leading-[1.8] text-[#3A2F26] whitespace-pre-wrap">
+                        {story.content || '사진으로 남긴 소중한 기억'}
+                      </p>
+                    </div>
 
-                        <div className="mt-4 flex items-center justify-end">
+                    {/* Photos: tap any photo to view zoomed in fullscreen lightbox */}
+                    {story.photos.length === 1 && (
+                      <button
+                        type="button"
+                        onClick={() => onZoomPhoto(story, 0)}
+                        aria-label="사진 크게 확대 보기"
+                        className="relative w-full sm:w-80 aspect-[4/3] rounded-xl overflow-hidden bg-[#EFE6D6] border border-[#E5D9C3] cursor-zoom-in group block focus-visible:outline-2 focus-visible:outline-[#B56547]"
+                      >
+                        <ResilientPhoto
+                          src={story.photos[0]}
+                          alt={`${formatKoreanDate(story.date)} 사진`}
+                          className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
+                        />
+                        <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2A2018]/70 text-white text-[11px] font-medium">
+                          <Expand className="w-3 h-3" />
+                          <span>확대 보기</span>
+                        </span>
+                      </button>
+                    )}
+
+                    {story.photos.length > 1 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                        {story.photos.map((photoUrl, photoIdx) => (
                           <button
+                            key={`${story.id}-p-${photoIdx}`}
                             type="button"
-                            onClick={() => onOpenStoryModal(story, 0)}
-                            className="text-xs font-medium text-[#B56547] hover:text-[#8E4930] hover:underline cursor-pointer"
+                            onClick={() => onZoomPhoto(story, photoIdx)}
+                            aria-label={`${photoIdx + 1}번째 사진 크게 확대 보기`}
+                            className="relative aspect-[4/3] rounded-xl overflow-hidden bg-[#EFE6D6] border border-[#E5D9C3] cursor-zoom-in group focus-visible:outline-2 focus-visible:outline-[#B56547]"
                           >
-                            크게 보기 · 수정 / 삭제
+                            <ResilientPhoto
+                              src={photoUrl}
+                              alt={`${formatKoreanDate(story.date)} 사진 ${photoIdx + 1}`}
+                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                            />
+                            <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-md bg-[#2A2018]/65 text-white flex items-center justify-center opacity-85 group-hover:opacity-100">
+                              <Expand className="w-3 h-3" />
+                            </span>
                           </button>
-                        </div>
+                        ))}
                       </div>
+                    )}
+
+                    <div className="pt-1 flex items-center justify-between gap-2 text-xs">
+                      {story.photos.length > 0 ? (
+                        <span className="text-[#8C7B6B]">사진을 누르면 크게 확대돼요</span>
+                      ) : (
+                        <span />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onOpenStoryModal(story, 0)}
+                        className="font-medium text-[#B56547] hover:text-[#8E4930] hover:underline cursor-pointer whitespace-nowrap"
+                      >
+                        글 상세 · 수정 / 삭제
+                      </button>
                     </div>
                   </article>
                 ))}
